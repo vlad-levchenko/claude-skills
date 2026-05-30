@@ -1,0 +1,8 @@
+# OS / editor cruft
+.DS_Store
+*.swp
+*~
+
+# settings.json backups the installer writes into ~/.claude (never into this repo,
+# but ignore here too in case someone runs with CLAUDE_DIR pointed at the repo)
+*.bak.*
