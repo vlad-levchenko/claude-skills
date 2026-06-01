@@ -33,22 +33,45 @@
 #   RELAY_RESUME_CTX_FLOOR  treat a session below this many tokens as "fresh" (default 15000)
 #   RELAY_RESUME_WINDOW     max handoff age in seconds to still resume (default 1800)
 
-# install-time config written by install.sh (e.g. RELAY_THRESHOLD / RELAY_WINDOW).
-CONF="${RELAY_CONF:-$HOME/.claude/relay/relay.conf}"
-[ -f "$CONF" ] && . "$CONF"
-WINDOW="${RELAY_WINDOW:-1000000}"
-THRESHOLD="${RELAY_THRESHOLD:-250000}"
-LOG="${RELAY_LOG:-$HOME/.claude/logs/relay-watch.log}"
-OFF="${RELAY_OFF:-$HOME/.claude/relay-watch.off}"
-RESUME_ON_PROMPT="${RELAY_RESUME_ON_PROMPT:-0}"
-RESUME_CTX_FLOOR="${RELAY_RESUME_CTX_FLOOR:-15000}"
-RESUME_WINDOW="${RELAY_RESUME_WINDOW:-1800}"
-mkdir -p "$(dirname "$LOG")" 2>/dev/null
-
-# Shared token math + formatting (single source of truth with relay-statusline).
+# Shared helpers — token math, formatting, and the Claude-config-dir resolver. Pure
+# function definitions (single source of truth with relay-statusline), safe to source
+# before we know which invocation mode we're in.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/relay-lib.sh"
 human() { relay_human "$@"; }  # back-compat shim for the call sites below
+
+# Invocation mode. Human (terminal or --status) prints the manual and never reads stdin,
+# so it resolves the Claude config dir from env/default. The hook reads the JSON payload
+# and derives the dir from the transcript path — the reliable runtime signal, since
+# CLAUDE_CONFIG_DIR isn't guaranteed to be exported into hook subprocesses.
+human_mode=0
+case "${1:-}" in --status|--help|-h|status|help) human_mode=1 ;; esac
+[ -t 0 ] && human_mode=1
+
+payload=""; transcript=""; cwd=""; session=""
+if [ "$human_mode" = 1 ]; then
+  CLAUDE_DIR="$(relay_claude_dir)"
+else
+  payload="$(cat)"
+  transcript="$(printf '%s' "$payload" | jq -r '.transcript_path // empty' 2>/dev/null)"
+  cwd="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)"
+  session="$(printf '%s' "$payload" | jq -r '.session_id // empty' 2>/dev/null)"
+  CLAUDE_DIR="$(relay_claude_dir "$transcript")"
+fi
+
+# install-time config (RELAY_THRESHOLD / RELAY_WINDOW) + all paths, based on the resolved
+# Claude config dir so a custom CLAUDE_CONFIG_DIR instance reads/writes only its own files.
+CONF="${RELAY_CONF:-$CLAUDE_DIR/relay/relay.conf}"
+[ -f "$CONF" ] && . "$CONF"
+WINDOW="${RELAY_WINDOW:-1000000}"
+THRESHOLD="${RELAY_THRESHOLD:-250000}"
+LOG="${RELAY_LOG:-$CLAUDE_DIR/logs/relay-watch.log}"
+OFF="${RELAY_OFF:-$CLAUDE_DIR/relay-watch.off}"
+RESUME_ON_PROMPT="${RELAY_RESUME_ON_PROMPT:-0}"
+RESUME_CTX_FLOOR="${RELAY_RESUME_CTX_FLOOR:-15000}"
+RESUME_WINDOW="${RELAY_RESUME_WINDOW:-1800}"
+export RELAY_HANDOFFS="${RELAY_HANDOFFS:-$CLAUDE_DIR/handoffs}"
+mkdir -p "$(dirname "$LOG")" 2>/dev/null
 
 print_status() {
   local state="ENABLED"; [ -f "$OFF" ] && state="DISABLED"
@@ -65,10 +88,7 @@ print_status() {
 }
 
 # Human invocation (an arg, or run bare in a terminal): print the manual, don't act.
-case "${1:-}" in
-  --status|--help|-h|status|help) print_status; exit 0 ;;
-esac
-[ -t 0 ] && { print_status; exit 0; }
+if [ "$human_mode" = 1 ]; then print_status; exit 0; fi
 
 # Kill switch: present = no-op. Leave one self-explaining breadcrumb, then stay quiet.
 if [ -f "$OFF" ]; then
@@ -79,13 +99,8 @@ if [ -f "$OFF" ]; then
   exit 0
 fi
 
-# Read the hook payload (JSON on stdin).
-payload="$(cat)"
-transcript="$(printf '%s' "$payload" | jq -r '.transcript_path // empty' 2>/dev/null)"
-cwd="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)"
-session="$(printf '%s' "$payload" | jq -r '.session_id // empty' 2>/dev/null)"
-
 # Latest context occupancy = input + cache_read + cache_creation from the newest usage block.
+# (payload/transcript/cwd/session were read up top, before resolving the Claude config dir.)
 tokens="$(relay_tokens "$transcript")"
 
 pct="$(LC_NUMERIC=C awk -v t="$tokens" -v w="$WINDOW" 'BEGIN{ if (w>0) printf "%.0f", (t/w)*100; else printf "0" }')"
@@ -102,7 +117,7 @@ printf '%s  session=%-8.8s  dir=%-24s  ctx=%8s (%3s%% of %s)%s\n' \
 # where the correct-cwd SessionStart firing doesn't happen.
 if [ "$RESUME_ON_PROMPT" = "1" ] && [ "${tokens:-0}" -lt "$RESUME_CTX_FLOOR" ] 2>/dev/null; then
   if hp="$(relay_pick_handoff "$cwd" "$RESUME_WINDOW")" && [ -n "$hp" ]; then
-    HOFF="${RELAY_HANDOFFS:-$HOME/.claude/handoffs}"; arch="$HOFF/archive"; mkdir -p "$arch" 2>/dev/null
+    HOFF="$RELAY_HANDOFFS"; arch="$HOFF/archive"; mkdir -p "$arch" 2>/dev/null
     base="$(basename "$hp")"; dest="$arch/${base%.md}.$(date +%Y%m%d-%H%M%S).md"
     mv "$hp" "$dest" 2>/dev/null || dest="$hp"   # consume-once
     printf '%s  session=%-8.8s  dir=%-24s  RESUME via prompt -> %s\n' \

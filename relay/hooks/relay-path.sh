@@ -24,7 +24,7 @@
 # 'write' action, so old `relay-path.sh /some/dir` callers keep working.
 #
 # Usage: relay-path.sh [write|repo-glob|repo-key] [dir]   (dir defaults to $PWD)
-# Env:   RELAY_HANDOFFS   handoffs home (default ~/.claude/handoffs)
+# Env:   RELAY_HANDOFFS   handoffs home (default <CLAUDE_CONFIG_DIR or ~/.claude>/handoffs)
 
 sub="write"
 case "$1" in
@@ -43,7 +43,7 @@ if common="$(cd "$abs" 2>/dev/null && git rev-parse --git-common-dir 2>/dev/null
   [ -n "$cabs" ] && rroot="$(dirname "$cabs")"
 fi
 
-H="${RELAY_HANDOFFS:-$HOME/.claude/handoffs}"
+H="${RELAY_HANDOFFS:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/handoffs}"
 repokey="$(basename "$rroot")-$(printf '%s' "$rroot" | shasum -a 256 | cut -c1-8)"
 cwdhash="$(printf '%s' "$abs" | shasum -a 256 | cut -c1-8)"
 

@@ -5,8 +5,19 @@
 # (the nudge hook) and relay-statusline (the meter) always report the SAME
 # number. Same "they always agree" principle as relay-path.sh.
 #
-#   relay_human  <tokens>           -> "132.7k" / "1.0M" / "0"   (period decimal)
-#   relay_tokens <transcript_path>  -> latest context occupancy in tokens (int)
+#   relay_human      <tokens>           -> "132.7k" / "1.0M" / "0"   (period decimal)
+#   relay_tokens     <transcript_path>  -> latest context occupancy in tokens (int)
+#   relay_claude_dir [transcript_path]  -> the active Claude config dir (honors CLAUDE_CONFIG_DIR)
+
+relay_claude_dir() {  # [transcript_path] -> active Claude config dir
+  # Precedence: RELAY_CLAUDE_DIR (test/override) > CLAUDE_CONFIG_DIR (Claude's own var) >
+  # derive from the transcript path (<dir>/projects/…, the reliable signal inside a hook,
+  # where CLAUDE_CONFIG_DIR isn't guaranteed to be exported) > the default $HOME/.claude.
+  [ -n "${RELAY_CLAUDE_DIR:-}" ] && { printf '%s' "$RELAY_CLAUDE_DIR"; return; }
+  [ -n "${CLAUDE_CONFIG_DIR:-}" ] && { printf '%s' "$CLAUDE_CONFIG_DIR"; return; }
+  case "${1:-}" in */projects/*) printf '%s' "${1%/projects/*}"; return ;; esac
+  printf '%s' "$HOME/.claude"
+}
 
 relay_human() {  # tokens -> 132.7k / 1.0M (matches the Claude desktop meter)
   LC_NUMERIC=C awk -v n="${1:-0}" 'BEGIN{

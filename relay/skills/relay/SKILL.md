@@ -8,7 +8,7 @@ Write a handoff so a fresh session can continue this work, then hand control bac
 
 ## 1. Resolve the path — do not invent it
 
-Run `~/.claude/hooks/relay-path.sh` to get the canonical handoff path for this session. It is **hybrid-keyed**: `~/.claude/handoffs/<repo>-<repohash>--<cwdhash>.md`. The `<repo>-<repohash>` prefix is the main git repo root (shared by every worktree of the repo); the `<cwdhash>` suffix is this working directory. So your write lands in a slot **isolated from other concurrent windows of the same repo** — no silent overwrite of a sibling window's handoff — while the shared prefix still lets the SessionStart hook find it across the repo. Outside a git repo it degrades to a per-directory slot. If a file already exists at the path (a previous, un-consumed handoff from THIS directory), overwrite it — the newest handoff wins.
+Run `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/relay-path.sh"` to get the canonical handoff path for this session (the `CLAUDE_CONFIG_DIR` fallback keeps it correct when the user runs a custom Claude config dir). It is **hybrid-keyed**: `~/.claude/handoffs/<repo>-<repohash>--<cwdhash>.md`. The `<repo>-<repohash>` prefix is the main git repo root (shared by every worktree of the repo); the `<cwdhash>` suffix is this working directory. So your write lands in a slot **isolated from other concurrent windows of the same repo** — no silent overwrite of a sibling window's handoff — while the shared prefix still lets the SessionStart hook find it across the repo. Outside a git repo it degrades to a per-directory slot. If a file already exists at the path (a previous, un-consumed handoff from THIS directory), overwrite it — the newest handoff wins.
 
 ## 2. Write the handoff
 

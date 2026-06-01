@@ -12,8 +12,8 @@ The whole point is to **save context**: the heavy read+distill runs in a **backg
 
 ## 1. Resolve scope and the corpus queue — do not invent paths
 
-- **Repo handoff key:** `KEY="$(~/.claude/hooks/relay-path.sh repo-key)"` (e.g. `myrepo-3f2a1b9c`). This is the shared repo prefix `relay` writes under — the `<repo>-<repohash>` part, *before* the per-worktree `--<cwdhash>` suffix — so the queue captures handoffs from **every** worktree/window of the repo, not just the current one.
-- **The queue** = `~/.claude/handoffs/archive/$KEY--*.md` (note the `--`; top level only — **exclude** `archive/dreamed/`, which holds already-dreamed files). The directory *is* the not-yet-dreamed queue; there is no per-file flag.
+- **Repo handoff key:** `KEY="$("${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/relay-path.sh" repo-key)"` (e.g. `myrepo-3f2a1b9c`). This is the shared repo prefix `relay` writes under — the `<repo>-<repohash>` part, *before* the per-worktree `--<cwdhash>` suffix — so the queue captures handoffs from **every** worktree/window of the repo, not just the current one.
+- **The queue** = `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/handoffs/archive/$KEY--*.md"` (note the `--`; top level only — **exclude** `archive/dreamed/`, which holds already-dreamed files). The directory *is* the not-yet-dreamed queue; there is no per-file flag.
 - **Target memory dir** = this project's auto-memory directory — the same one you already read/write memories in this session. (Derivation if you need it: repo root `git rev-parse --show-toplevel`, then `/`→`-`, then `~/.claude/projects/<that>/memory/`. The project key follows the **main repo root**, so worktrees resolve to the same dir as the handoff key.) Confirm `MEMORY.md` exists there before proceeding.
 - `--all`: repeat the whole flow once per distinct `<repo>-<repohash>` prefix (the part before `--`) present in `archive/`, each into its own project memory dir. Otherwise: current repo only.
 - If the queue is empty → report "nothing to consolidate (no consumed handoffs queued for <repo>)" and stop. The queue only fills after handoffs are consumed on `/clear`.
@@ -45,7 +45,7 @@ In this order:
 
 1. **Snapshot (rollback path):** copy the current memory dir to `memory/.dream-snapshots/<UTC-timestamp>/`. Then **keep only the last 5** snapshots: `ls -1dt memory/.dream-snapshots/*/ | tail -n +6 | xargs rm -rf` (no-op if fewer).
 2. **Merge:** apply the approved adds/updates to `memory/*.md` and add/update the one-line pointers in `MEMORY.md`. Link related memories with `[[name]]`.
-3. **Deep-archive the consumed handoffs:** `mkdir -p ~/.claude/handoffs/archive/dreamed/<timestamp>/` and **move** (never delete) the queued `$KEY--*.md` files into it. This is the prune step — source always survives a bad distillation.
+3. **Deep-archive the consumed handoffs:** `mkdir -p "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/handoffs/archive/dreamed/<timestamp>/"` and **move** (never delete) the queued `$KEY--*.md` files into it. This is the prune step — source always survives a bad distillation.
 4. **Clean up:** delete `memory/_dream-proposals.md`.
 5. **Report:** what was added/updated, how many handoffs were dreamed, the snapshot path (for rollback), and the dreamed/ destination.
 

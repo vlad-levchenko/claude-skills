@@ -49,6 +49,8 @@ The distil filter extracts **only durable, typed** facts and drops the ephemeral
 
 **Depends on `relay`** — it uses `~/.claude/hooks/relay-path.sh` (to resolve the repo-keyed archive) and reads the handoff archive that `relay` produces. Install `relay` first; the script warns if `relay-path.sh` is missing. Skills load immediately — no restart, invoke with `/relay-dream`.
 
+Like the rest of the bundle, this **honours [`CLAUDE_CONFIG_DIR`](https://docs.claude.com/en/docs/claude-code/settings)**: install against a custom config dir with `CLAUDE_CONFIG_DIR=~/claude-personal ./install.sh`, and the skill resolves the handoff archive and the project memory dir under whichever config dir is active (falling back to `~/.claude`).
+
 ## Design decisions
 
 - **Corpus = archived handoffs only** (not raw transcripts) — already once-distilled, high signal, cheap.

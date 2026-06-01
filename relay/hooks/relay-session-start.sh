@@ -26,23 +26,33 @@
 #
 #   RELAY_RESUME_WINDOW  max handoff age in seconds to still auto-resume (default 1800)
 
-CONF="${RELAY_CONF:-$HOME/.claude/relay/relay.conf}"
-[ -f "$CONF" ] && . "$CONF"
-RESUME_WINDOW="${RELAY_RESUME_WINDOW:-1800}"
-
-LOG="${RELAY_SS_LOG:-$HOME/.claude/logs/relay-session-start.log}"
-mkdir -p "$(dirname "$LOG")" 2>/dev/null
-log() { printf '%s  source=%-8s  dir=%-24s  %s\n' "$(date '+%H:%M:%S')" "${1:-?}" "$(basename "${2:-?}")" "$3" >> "$LOG"; }
+HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/relay-lib.sh"   # relay_pick_handoff + relay_claude_dir (shared with relay-watch)
 
 [ -t 0 ] && { printf 'relay-session-start: SessionStart hook; expects hook JSON on stdin\n'; exit 0; }
 
 payload="$(cat)"
 src="$(printf '%s' "$payload" | jq -r '.source // empty' 2>/dev/null)"
 cwd="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)"
+transcript="$(printf '%s' "$payload" | jq -r '.transcript_path // empty' 2>/dev/null)"
+
+# Resolve the active Claude config dir from the transcript path (the reliable runtime
+# signal; CLAUDE_CONFIG_DIR isn't guaranteed in hook env), env/default otherwise, and base
+# every path on it so a custom-config-dir instance reads/writes only its own files.
+CLAUDE_DIR="$(relay_claude_dir "$transcript")"
+export RELAY_HANDOFFS="${RELAY_HANDOFFS:-$CLAUDE_DIR/handoffs}"
+
+CONF="${RELAY_CONF:-$CLAUDE_DIR/relay/relay.conf}"
+[ -f "$CONF" ] && . "$CONF"
+RESUME_WINDOW="${RELAY_RESUME_WINDOW:-1800}"
+
+LOG="${RELAY_SS_LOG:-$CLAUDE_DIR/logs/relay-session-start.log}"
+mkdir -p "$(dirname "$LOG")" 2>/dev/null
+log() { printf '%s  source=%-8s  dir=%-24s  %s\n' "$(date '+%H:%M:%S')" "${1:-?}" "$(basename "${2:-?}")" "$3" >> "$LOG"; }
 
 # opt-in raw-payload capture (sentinel file or env) — for diagnosing what /clear sends.
-if [ -f "$HOME/.claude/relay/ss-debug.on" ] || [ -n "${RELAY_SS_DEBUG:-}" ]; then
-  DBG="${RELAY_SS_DEBUG_LOG:-$HOME/.claude/logs/relay-session-start.debug.log}"
+if [ -f "$CLAUDE_DIR/relay/ss-debug.on" ] || [ -n "${RELAY_SS_DEBUG:-}" ]; then
+  DBG="${RELAY_SS_DEBUG_LOG:-$CLAUDE_DIR/logs/relay-session-start.debug.log}"
   printf '%s  %s\n' "$(date '+%H:%M:%S')" "$payload" >> "$DBG" 2>/dev/null
   tail -n 50 "$DBG" > "$DBG.tmp" 2>/dev/null && mv "$DBG.tmp" "$DBG" 2>/dev/null
 fi
@@ -51,9 +61,6 @@ fi
 case "$src" in
   resume|compact) log "$src" "$cwd" "-> skip ($src already has context)"; exit 0 ;;
 esac
-
-HERE="$(cd "$(dirname "$0")" && pwd)"
-. "$HERE/relay-lib.sh"   # relay_pick_handoff (shared with relay-watch)
 
 # Resolve by the payload cwd only. If cwd is wrong (desktop /clear -> home), the lookup
 # finds nothing and we skip — leaving the handoff for the relay-watch resume path.
@@ -67,7 +74,7 @@ if [ -z "$path" ]; then
   exit 0
 fi
 
-archive="${RELAY_HANDOFFS:-$HOME/.claude/handoffs}/archive"
+archive="$RELAY_HANDOFFS/archive"
 mkdir -p "$archive" 2>/dev/null
 name="$(basename "$path")"
 dest="$archive/${name%.md}.$(date +%Y%m%d-%H%M%S).md"
