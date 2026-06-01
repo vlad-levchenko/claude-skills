@@ -40,9 +40,30 @@ Requirements: `bash`, `jq`, `git`. Installs are **symlink-based** — `~/.claude
 
 > **Note:** hooks and the status line are snapshotted by Claude Code at launch, so they go live on the next **full restart**. Skills load immediately. Each install script is idempotent and re-runnable; override the target with `CLAUDE_DIR=/path ./relay/install.sh`.
 
-> **Custom Claude config dir:** if you run Claude Code against a non-default config dir via [`CLAUDE_CONFIG_DIR`](https://docs.claude.com/en/docs/claude-code/settings) — e.g. a second, personal instance at `~/claude-personal` alongside a corporate `~/.claude` — the bundle honours it automatically. At **install time** the scripts pick it up (`CLAUDE_CONFIG_DIR=~/claude-personal ./relay/install.sh`); at **runtime** the symlinked hooks derive the active config dir from the session transcript path, so one shared hook set follows whichever instance invoked it (each reads/writes its own conf, logs, and handoffs). Falls back to `~/.claude` when unset.
-
 To remove a skill, run its `uninstall.sh` where provided (e.g. `relay/uninstall.sh`) — it removes the symlinks and unwires `settings.json`, leaving your handoffs and memory untouched.
+
+### Multiple Claude instances (custom `CLAUDE_CONFIG_DIR`)
+
+[`CLAUDE_CONFIG_DIR`](https://docs.claude.com/en/docs/claude-code/settings) lets you run more than one Claude Code instance on one machine — e.g. a corporate one at the default `~/.claude` and a personal one at `~/claude-personal`. The bundle supports this: **run each installer once per config dir** (`settings.json` and the skill/hook symlinks live *inside* each dir, so each instance needs its own wiring):
+
+```bash
+cd ~/Documents/github/claude-skills
+
+# default / corporate instance  -> ~/.claude
+./relay/install.sh
+./relay-dream/install.sh
+
+# personal instance             -> ~/claude-personal
+CLAUDE_CONFIG_DIR=~/claude-personal ./relay/install.sh
+CLAUDE_CONFIG_DIR=~/claude-personal ./relay-dream/install.sh
+```
+
+Then **restart each instance** (hooks + status line snapshot at launch). All four installs symlink back to this one repo, and at **runtime** the shared hooks derive the active config dir from the session transcript path — so the *same* hook scripts follow whichever instance invoked them, each sourcing its own `relay.conf` and writing its own logs and handoffs. Falls back to `~/.claude` when unset.
+
+Two gotchas:
+
+- **Leave the `~` unquoted** in the env assignment — `CLAUDE_CONFIG_DIR=~/claude-personal ./install.sh` expands the tilde; `CLAUDE_CONFIG_DIR="~/claude-personal"` does **not**. Use `$HOME/claude-personal` if in doubt.
+- **Re-running `install.sh` rewrites that dir's `relay.conf`** (the nudge threshold): interactively it re-prompts, non-interactively it resets to `250000`. Pass `RELAY_THRESHOLD=300000 ./relay/install.sh` to pin a value. (`settings.json` is backed up and merged idempotently, so it's always safe to re-run.)
 
 ## Layout
 
