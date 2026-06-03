@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Uninstall the relay bundle: remove the symlinks and unwire settings.json.
 # Leaves your handoffs (~/.claude/handoffs) and auto-memory untouched.
-# Override the target with CLAUDE_DIR=/path. Requires bash, jq.
+# Targets $CLAUDE_CONFIG_DIR if set, else ~/.claude; CLAUDE_DIR=/path overrides. Requires bash, jq.
 set -euo pipefail
 
 CLAUDE_DIR="${CLAUDE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}"
