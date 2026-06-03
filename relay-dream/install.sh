@@ -2,7 +2,7 @@
 # Install the relay-dream skill into ~/.claude (symlink).
 # Depends on the 'relay' skill: it uses ~/.claude/hooks/relay-path.sh and reads the
 # handoff archive that relay produces. Install relay first.
-# Override the target with CLAUDE_DIR=/path. Skills load immediately (no restart).
+# Targets $CLAUDE_CONFIG_DIR if set, else ~/.claude; CLAUDE_DIR=/path overrides. Skills load immediately (no restart).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

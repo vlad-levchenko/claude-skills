@@ -4,7 +4,7 @@
 #
 # Symlinks the relay skill + its five hooks into ~/.claude, then wires settings.json
 # (statusLine + UserPromptSubmit + SessionStart) idempotently, backing it up first.
-# Re-runnable. Override the target with CLAUDE_DIR=/path (handy for testing).
+# Re-runnable. Targets $CLAUDE_CONFIG_DIR if set, else ~/.claude; CLAUDE_DIR=/path overrides (handy for testing).
 #
 # Requires: bash, jq. The hooks + status line go live on the next FULL Claude Code
 # start (config snapshots at launch); the skill itself is invocable immediately.
